@@ -1,0 +1,45 @@
+rules_version = '2';
+service firebase.storage {
+  match /b/{bucket}/o {
+
+    // Helper functions
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return request.auth.uid == userId;
+    }
+
+    // User profile photos (legacy path)
+    match /users/{userId}/profile/{fileName} {
+      allow read: if true;
+      allow write: if isAuthenticated() && isOwner(userId);
+    }
+
+    // Profile pictures (new path: profile-pictures/profile_{userId}.{ext})
+    match /profile-pictures/{fileName} {
+      allow read: if true; // Anyone can read profile pictures
+      allow write: if isAuthenticated() &&
+                      fileName.matches('profile_' + request.auth.uid + '.*');
+    }
+
+    // Job photos
+    match /jobs/{jobId}/{fileName} {
+      allow read: if isAuthenticated();
+      allow write: if isAuthenticated();
+    }
+
+    // Client feedback photos (for rating/reviewing completed jobs)
+    match /client-feedback/{jobId}/{fileName} {
+      allow read: if isAuthenticated();
+      allow write: if isAuthenticated();
+    }
+
+    // Profile pictures (updated path: profile-pictures/{userId}/{fileName})
+    match /profile-pictures/{userId}/{fileName} {
+      allow read: if true; // Anyone can read profile pictures
+      allow write: if isAuthenticated() && isOwner(userId);
+    }
+  }
+}

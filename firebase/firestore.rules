@@ -1,0 +1,74 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Helper functions
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return request.auth.uid == userId;
+    }
+
+    function isAdmin() {
+      return isAuthenticated() &&
+             get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'admin';
+    }
+
+    function isClient() {
+      return isAuthenticated() &&
+             getUser().data.role == 'client';
+    }
+
+    function isCleaner() {
+      return isAuthenticated() &&
+             getUser().data.role == 'cleaner';
+    }
+
+    function getUser() {
+      return get(/databases/$(database)/documents/users/$(request.auth.uid));
+    }
+
+    // Users collection
+    match /users/{userId} {
+      allow read: if isAuthenticated();
+      allow create: if isAuthenticated() && isOwner(userId);
+      allow update: if isAuthenticated() && (isOwner(userId) || isAdmin());
+      allow delete: if isAdmin();
+    }
+
+    // Jobs collection
+    match /jobs/{jobId} {
+      allow read: if isAuthenticated();
+      allow create: if isAuthenticated() && isClient();
+      allow update: if isAuthenticated() &&
+                      (resource.data.clientId == request.auth.uid ||
+                       resource.data.cleanerId == request.auth.uid ||
+                       isAdmin());
+      allow delete: if isAdmin() ||
+                      (isAuthenticated() && resource.data.clientId == request.auth.uid);
+    }
+
+    // Ratings collection
+    match /ratings/{ratingId} {
+      allow read: if isAuthenticated();
+      allow create: if isAuthenticated() && isClient();
+      allow update: if isAuthenticated() && resource.data.clientId == request.auth.uid;
+      allow delete: if isAdmin();
+    }
+
+    // Notifications collection
+    match /notifications/{notificationId} {
+      allow read: if isAuthenticated() && resource.data.userId == request.auth.uid;
+      allow create: if isAuthenticated();
+      allow update: if isAuthenticated() && resource.data.userId == request.auth.uid;
+      allow delete: if isAuthenticated() && resource.data.userId == request.auth.uid;
+    }
+
+    // Archived jobs (admin only)
+    match /archived_jobs/{jobId} {
+      allow read, write: if isAdmin();
+    }
+  }
+}
